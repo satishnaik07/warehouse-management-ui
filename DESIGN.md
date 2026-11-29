@@ -1,80 +1,125 @@
-# Design notes
+# Design Notes
 
-## Interpretation
+## Overview
 
-A small control application for one 5×5 floor. A1 is a transient transfer point, never storage. The other 24
-locations hold at most one pallet each. Operations are instantaneous (no shuttle simulation).
+This project is designed for a single warehouse floor with a 5×5 layout.
+
+The warehouse has 25 positions in total. A1 is used as a transfer point for loading and unloading pallets, while the remaining 24 locations are used for storage. Each storage location can hold only one pallet at a time.
+
+Loading and unloading are handled immediately. There is no real shuttle movement simulation.
 
 ## Architecture
 
-```
-React SPA  --JWT over HTTPS-->  Django REST API  -->  SQLite (local) / PostgreSQL (hosted)
-```
+The frontend is a React application that communicates with the Django REST API using JWT authentication over HTTPS.
 
-API apps: `accounts` (users, roles, JWT), `warehouse` (locations, pallets, movements, stock operations),
-`dashboard` (occupancy history, summary), `shuttle`. Views stay thin; stock rules live in
-`warehouse/services.py`. UI: `pages/` (screens), `components/` (grid, dialogs, shared UI), `services/` (HTTP + API
-calls), `hooks/` (polling), `context/` (auth).
+- **Frontend:** React, TypeScript and Vite
+- **Backend:** Django REST Framework
+- **Database:** SQLite for local development and PostgreSQL for hosting
 
-## Data
+The backend is divided into separate apps for users, warehouse operations, dashboard data and shuttle information.
 
-- `Location(code, column, row, is_transfer_point)`: 25 rows created by a data migration (idempotent).
-- `Pallet(pallet_number UNIQUE, barcode UNIQUE, product_name, quantity>=1, location ONE-TO-ONE, loaded_at, loaded_by)`.
-  A pallet row exists **only while stored**. The one-to-one link means the database itself guarantees one pallet
-  per location.
-- `Movement`: append-only load/unload log with copied pallet details, so history survives unloading.
-- `Shuttle(identifier UNIQUE, status, battery_percent 0..100 check)`.
-- `OccupancySnapshot(date UNIQUE, occupied, capacity, source sample|recorded)`.
+The stock-related rules are handled in the warehouse service layer rather than being placed directly in the API views.
 
-## Workflows and rules
+The frontend is organized into pages, reusable components, API services, hooks and authentication context.
 
-**Load** (technician/admin): validate input (required, quantity integer ≥ 1, pallet number/barcode format and
-uniqueness, case-insensitive) then, in one transaction, lock the location row, reject A1 (400), unknown location (400),
-occupied (409), create pallet + movement. If the database rejects the insert because a concurrent request won
-(`IntegrityError`) the transaction rolls back and the API returns 409. On SQLite row locks are a no-op; the unique
-constraints still prevent a double placement.
+## Database Structure
 
-**Unload**: returns the pallet to A1 and deletes the pallet from stock; no separate A1 clear step. 409 if the
-location is empty. The UI sends the pallet number it showed; if a different pallet is there now, the API returns 409
-instead of unloading something the user did not see. A pallet number can be reused after unload because uniqueness
-applies to pallets in stock.
+The main models used in the project are:
 
-**Errors** share one shape: `{code, detail, errors?}`. 400 validation, 401 unauthenticated, 403 wrong role, 404
-unknown user/route, 409 state conflict.
+- **Location:** Stores warehouse location details, including its code, row, column and whether it is a transfer point.
+- **Pallet:** Stores pallet details such as pallet number, barcode, product name, quantity and storage location. A pallet is stored in the database only while it is in the warehouse.
+- **Movement:** Records loading and unloading activities so that movement history remains available even after a pallet is unloaded.
+- **Shuttle:** Stores shuttle information such as identifier, status and battery percentage.
+- **OccupancySnapshot:** Stores warehouse occupancy information for dashboard history.
 
-## Roles (enforced by DRF permission classes, mirrored in the UI)
+The warehouse locations are created through a data migration. The database constraints help prevent duplicate pallets and multiple pallets being stored in the same location.
 
-| | Map, pallet details, shuttle | Load/Unload | Dashboard | Users |
-|---|---|---|---|---|
-| Admin | yes | yes | yes | yes |
-| Auditor | yes | no | yes | no |
-| Technician | yes | yes | no | no |
+## Warehouse Operations
 
-"Remove access" deactivates the account (history keeps its author). Simple JWT rejects tokens of inactive users, so
-removal takes effect on the next request, including already-open sessions (tested). Roles are read from the database
-on each request, so a role change is immediate. Admins can create only auditors and technicians through the API, and
-admin accounts cannot be edited, demoted or removed there, so the system cannot be locked out. An admin may change
-their own password.
+### Loading a pallet
 
-## Map updates
+Loading is available to Admin and Technician users.
 
-The map polls `GET /api/warehouse/map/` every 3 seconds while the tab is visible and refetches when it becomes
-visible again; operations refetch immediately. A slow older response never overwrites a newer one. If a poll fails the
-last known state stays on screen with a warning. Occupied/free/transfer are conveyed by colour **and** icon and text.
+Before loading, the system checks that the required information is provided, the quantity is valid, and the pallet number and barcode are not already in use.
 
-## Dashboard history: what the chart means
+The system then checks the selected location. A1 cannot be used for storage, unknown locations are rejected, and occupied locations cannot accept another pallet.
 
-Each bar is the number of occupied and free storage locations at the **end of a UTC day**. Today's bar is computed live
-from the pallet table. Earlier days are stored snapshots. In this demo, `seed_demo` generates those earlier six days
-deterministically from the date (values 5 to 11 occupied); they are **sample data**, labelled in the UI and API
-(`source: "sample"`), and have no relation to real movements. `record_occupancy_snapshot` stores a real snapshot for
-the current day and should be scheduled shortly before midnight UTC; it was not scheduled on free hosting. A day with
-no snapshot is returned as `missing`, never invented.
+If everything is valid, the pallet is added and a movement record is created within a database transaction.
 
-## Trade-offs and deferred work
+If another request occupies the location at the same time, the database constraints help prevent duplicate placement, and the API returns a conflict response.
 
-- JWT in `localStorage` over httpOnly cookies: simpler for a separate-origin SPA; weaker against XSS.
-- Polling over WebSockets: meets the 5 s requirement with far less moving parts.
-- Hand-built UI components over a component library: small surface I can explain; native `<dialog>` for focus handling.
-- Deferred: login throttling, scheduled snapshots, pagination of pallets/movements, component tests, audit log of
-  user-management actions, multiple shuttles.
+### Unloading a pallet
+
+Unloading is also available to Admin and Technician users.
+
+When a pallet is unloaded, it is removed from current warehouse stock and a movement record is created. A1 is treated as the transfer point, so there is no separate step to clear it.
+
+If the selected location is empty, the operation is rejected.
+
+The UI also sends the pallet number it currently displays. If the pallet has changed before the request is processed, the API rejects the operation rather than unloading a different pallet.
+
+A pallet number can be used again after the pallet has been unloaded.
+
+## API Error Handling
+
+The API uses consistent error responses.
+
+- **400:** Invalid input or validation error
+- **401:** Authentication required
+- **403:** User does not have permission
+- **404:** Resource or route not found
+- **409:** Conflict, such as an occupied location or changed pallet
+
+## User Roles
+
+The system has three roles with different permissions.
+
+| Feature | Admin | Auditor | Technician |
+|---|---|---|---|
+| View warehouse map | Yes | Yes | Yes |
+| View pallet details | Yes | Yes | Yes |
+| View shuttle status | Yes | Yes | Yes |
+| Load and unload pallets | Yes | No | Yes |
+| View dashboard | Yes | Yes | No |
+| Manage users | Yes | No | No |
+
+Permissions are enforced on the backend and also reflected in the frontend.
+
+Admins can create Auditor and Technician accounts. Admin accounts cannot be modified or removed through the user management API.
+
+When a user is removed, their account is deactivated rather than deleted, so the movement history remains intact. Inactive users cannot continue making requests, even if they already have a token.
+
+Role changes are checked on the backend, so updated permissions take effect on subsequent requests.
+
+## Warehouse Map Updates
+
+The warehouse map refreshes automatically every three seconds while the page is visible.
+
+When the user returns to the page, the map is refreshed again. Loading and unloading operations also trigger an immediate refresh.
+
+If a request fails, the last available map state remains visible and the UI shows a warning.
+
+The map uses colours, icons and text to show whether a location is occupied, free or the transfer point.
+
+## Dashboard and Occupancy History
+
+The dashboard shows occupied and free storage locations at the end of each day.
+
+Today's occupancy is calculated using the current pallet data. Previous days use stored occupancy snapshots.
+
+For the demo, the `seed_demo` command generates sample occupancy data for the previous six days. This is sample data and is not based on actual warehouse movements.
+
+The project also includes a command to record real occupancy snapshots. It was not scheduled on the free hosting setup.
+
+If a snapshot is missing, the system reports it as missing instead of generating an arbitrary value.
+
+## Design Decisions and Future Improvements
+
+Some design decisions were made to keep the project simple and manageable:
+
+- JWT tokens are stored in localStorage to keep frontend and backend authentication simple, although this has security trade-offs.
+- The map uses polling instead of WebSockets because periodic updates are sufficient for this demo.
+- The UI uses custom components instead of a large component library.
+- Native dialog elements are used for dialog handling.
+
+Possible improvements in the future include login rate limiting, scheduled occupancy snapshots, pagination, component-level tests, user management audit logs and support for multiple shuttles.

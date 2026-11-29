@@ -1,72 +1,88 @@
-# Warehouse Management System: UI
+# Warehouse Management System (WMS)
 
-React + TypeScript single-page app for a 5×5 warehouse (A1 transfer point + 24 storage locations).
-It talks to a separate Django REST Framework API.
+A simple warehouse management system built using React and TypeScript. It manages warehouse locations, pallet loading and unloading, user roles, and warehouse activity.
 
-- **UI repository:** this one
-- **API repository:** `<PASTE API REPO URL>` (its README covers API setup)
-- **Hosted UI:** `<PASTE UI URL>` · **Hosted API:** `<PASTE API URL>` · **Login page:** `<PASTE UI URL>/login`
-- Documents: [DESIGN.md](DESIGN.md) · [AI_USAGE.md](AI_USAGE.md)
+The warehouse layout is a 5×5 grid with one transfer point (A1) and 24 storage locations.
 
-## Stack
+## Project Links
 
-React 19, TypeScript, Vite, Tailwind CSS 4, React Router, Axios, Recharts, lucide-react, Playwright (Chromium).
-Django 6.1, DRF, Simple JWT, SQLite locally / PostgreSQL hosted.
+- **UI Repository:** This repository
+- **API Repository:** https://github.com/satishnaik07/warehouse-management-api
+- **Live UI:** Coming soon
+- **Live API:** https://warehouse-management-api-5tz5.onrender.com
+- **API Health:** https://warehouse-management-api-5tz5.onrender.com/health/
 
-## Runtimes
+## Tech Stack
 
-Node.js **20 or newer** (developed on 22). API: Python **3.12 or newer**.
+- React and TypeScript
+- Vite
+- Tailwind CSS
+- React Router
+- Axios
+- Recharts
+- Lucide Icons
+- Playwright
+- Django REST Framework
+- PostgreSQL
 
-## Run locally (Windows PowerShell)
+## Features
 
-Start the API first (see the API README), then:
+- Warehouse map with 24 storage locations and a transfer point
+- Load and unload pallets
+- Track warehouse occupancy
+- Different access levels for Admin, Auditor and Technician
+- Dashboard with warehouse activity and occupancy data
+- Shuttle status monitoring
+- User management for Admin
+- Movement history
 
-```powershell
+## Run Locally
+
+Make sure the backend is running first.
+
+Install the dependencies:
+
+```bash
 npm install
-npm start          # http://127.0.0.1:5173
 ```
 
-`HOST` and `PORT` are honoured. The API address is read, in this order, from `VITE_API_BASE_URL`,
-`REACT_APP_API_BASE_URL`, `API_BASE_URL`, default `http://127.0.0.1:8000`. It is fixed when the dev server
-starts or the app is built. `npm run build` makes a production build in `dist/` (single-page app: serve it with a
-fallback to `index.html`; `public/_redirects` does that on Netlify/Render static sites).
+Start the frontend:
 
-## Demo accounts
-
-Usernames: `demo_admin`, `demo_auditor`, `demo_technician`. Passwords are never stored in the repo: the API's
-`seed_demo` command reads them from `EVAL_ADMIN_PASSWORD`, `EVAL_AUDITOR_PASSWORD`, `EVAL_TECHNICIAN_PASSWORD`
-(optionally `EVAL_*_USERNAME`). Use the same values when running the tests.
-
-## Tests
-
-The UI and API must already be running (Playwright does not start servers).
-
-```powershell
-npx playwright install chromium     # first time only
-$env:EVAL_ADMIN_PASSWORD="..."; $env:EVAL_AUDITOR_PASSWORD="..."; $env:EVAL_TECHNICIAN_PASSWORD="..."
-$env:UI_BASE_URL="http://127.0.0.1:5173"; $env:API_BASE_URL="http://127.0.0.1:8000"
-npm test
+```bash
+npm start
 ```
 
-`BASE_URL` is accepted instead of `UI_BASE_URL`. The full JSON report goes to `PLAYWRIGHT_JSON_OUTPUT_FILE`
-(default `test-results/results.json`). Exit code is non-zero on failure.
+The UI will be available at:
 
-33 tests, one worker (they share one warehouse). They cover login/invalid login/session, technician load
-(success, client validation, duplicate pallet, location taken mid-dialog), unload (confirm, cancel, already removed),
-cross-session update within 5 s, auditor read-only (UI and API), role boundaries, admin and auditor dashboard,
-admin user management (create, role, reset password, remove/restore, protected admins, locked-out live session),
-shuttle for all roles, and a phone-sized layout. Tests create their own pallets/users with unique names and remove
-the pallets afterwards; test users remain as deactivated or auditor accounts.
+http://127.0.0.1:5173
 
-**Recorded result** (Chromium 1243 via Playwright 1.63.0, fresh SQLite database after `migrate` + `seed_demo`,
-Linux sandbox): **33 passed, 0 failed, 0 skipped, 0 flaky**, 2.0 minutes. Backend: `python manage.py test`,
-40 passed. I have not run the suite on Windows or against the hosted deployment.
+## Demo Accounts
 
-## Known limitations
+The project includes three demo roles:
 
-- Tokens are kept in `localStorage` (simple, but readable by any script that runs in the page). No login throttling.
-- The map is polled every 3 seconds, not pushed (WebSocket/SSE would be the next step).
-- Historical occupancy before today is generated sample data in the demo; see DESIGN.md.
-- Admin accounts cannot be created or modified through the UI/API (seed/`createsuperuser` only).
-- Free hosting sleeps when idle; the first request after a pause can take up to about a minute.
-- No unit tests for the React components; confidence comes from the end-to-end suite.
+- Admin
+- Auditor
+- Technician
+
+Demo passwords are configured through the backend environment variables and are not stored in this repository.
+
+## Testing
+
+The project includes Playwright tests for login, warehouse operations, user roles, dashboard, shuttle status, and responsive layout.
+
+The test results documented for this project:
+
+- Frontend: 33 tests passed
+- Backend: 40 tests passed
+
+These results were recorded in the project's test environment. They have not been independently rerun against the deployed application.
+
+## Known Limitations
+
+- Free hosting may take some time to respond after inactivity.
+- Warehouse map updates are polled periodically.
+- Some historical occupancy data is sample data.
+- Tokens are stored in localStorage.
+- The project is a demo and does not connect to real warehouse hardware.
+
+For more details, see [DESIGN.md](DESIGN.md) and [AI_USAGE.md](AI_USAGE.md).

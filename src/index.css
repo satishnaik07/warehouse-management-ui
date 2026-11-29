@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --color-ink: #1b2630;
+  --color-steel-50: #f3f5f7;
+  --color-steel-100: #e6eaee;
+  --color-steel-200: #d0d7de;
+  --color-steel-400: #8795a3;
+  --color-steel-600: #4d5c6a;
+  --color-steel-800: #26333f;
+  --color-steel-900: #1f2d3a;
+  --color-action: #25506f;
+  --color-action-dark: #1b3d56;
+  --color-hazard: #f2b705;
+  --color-free: #d6f0de;
+  --color-free-edge: #2c8a52;
+  --color-free-ink: #14532d;
+  --color-taken: #f8d7d3;
+  --color-taken-edge: #b83228;
+  --color-taken-ink: #7f1d16;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-steel-50);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+:focus-visible { outline: 3px solid var(--color-hazard); outline-offset: 2px; }
+
+/* The transfer point is marked like a floor zone: diagonal hazard stripes. */
+.hazard-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg, #f2b705 0, #f2b705 10px, #26333f 10px, #26333f 20px
+  );
+}
+
+dialog::backdrop { background: rgb(27 38 48 / 0.55); }
+dialog { color: var(--color-ink); }

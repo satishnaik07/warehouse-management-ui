@@ -8,7 +8,7 @@ The warehouse layout is a 5×5 grid with one transfer point (A1) and 24 storage 
 
 - **UI Repository:** This repository
 - **API Repository:** https://github.com/satishnaik07/warehouse-management-api
-- **Live UI:** Coming soon
+- **Live Application:** https://warehouse-management-ui-gold.vercel.app
 - **Live API:** https://warehouse-management-api-5tz5.onrender.com
 - **API Health:** https://warehouse-management-api-5tz5.onrender.com/health/
 
